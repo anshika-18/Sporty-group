@@ -22,6 +22,13 @@ final class RepositoriesViewController: UITableViewController {
         Task {
             await viewModel.loadRepositories()
         }
+        
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+                image: UIImage(systemName: "key.fill"),
+                style: .plain,
+                target: self,
+                action: #selector(presentTokenAlert)
+            )
     }
     
     private func setupRefreshControl() {
@@ -62,7 +69,35 @@ final class RepositoriesViewController: UITableViewController {
             }
             .store(in: &cancellables)
     }
+    
+    @objc private func presentTokenAlert() {
+        let alert = UIAlertController(
+            title: "GitHub Token",
+            message: "Enter your Personal Access Token for higher rate limits.",
+            preferredStyle: .alert
+        )
 
+        alert.addTextField { textField in
+            textField.placeholder = "ghp_xxxxxxxxxxxx"
+            textField.isSecureTextEntry = true // Hide the token as you type
+            textField.text = KeychainHelper.read(service: "github-api") // Pre-fill
+        }
+
+        let saveAction = UIAlertAction(title: "Save", style: .default) { _ in
+            if let token = alert.textFields?.first?.text {
+                KeychainHelper.save(token, service: "github-api")
+                print("Token saved successfully.")
+            }
+        }
+
+        alert.addAction(saveAction)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+
+        present(alert, animated: true)
+    }
+}
+
+extension RepositoriesViewController {
     // MARK: - UITableViewDataSource
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         viewModel.numberOfRepositories
