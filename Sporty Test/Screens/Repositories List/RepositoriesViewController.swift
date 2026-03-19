@@ -1,74 +1,90 @@
-import Combine
-import GitHubAPI
-import MockLiveServer
-import SwiftUI
 import UIKit
+import Combine
+import MockLiveServer
 
-/// A view controller that displays a list of GitHub repositories for the "swiftlang" organization.
 final class RepositoriesViewController: UITableViewController {
-    private let gitHubAPI: GitHubAPI
-    private let mockLiveServer: MockLiveServer
-    private var repositories: [GitHubMinimalRepository] = []
+    private let viewModel: RepositoriesViewModel
+    private var cancellables = Set<AnyCancellable>()
 
-    init(gitHubAPI: GitHubAPI, mockLiveServer: MockLiveServer) {
-        self.gitHubAPI = gitHubAPI
-        self.mockLiveServer = mockLiveServer
-
+    init(viewModel: RepositoriesViewModel) {
+        self.viewModel = viewModel
         super.init(style: .insetGrouped)
-
         title = "swiftlang"
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-
-        tableView.register(RepositoryTableViewCell.self, forCellReuseIdentifier: "RepositoryCell")
-
+        setupTableView()
+        setupRefreshControl()
+        setupBindings()
         Task {
-            await loadRepositories()
+            await viewModel.loadRepositories()
+        }
+    }
+    
+    private func setupRefreshControl() {
+        let refreshControl = UIRefreshControl()
+        refreshControl.addTarget(self, action: #selector(handleRefresh), for: .valueChanged)
+        refreshControl.tintColor = .systemBlue
+        refreshControl.attributedTitle = NSAttributedString(string: "Updating Repositories...")
+        self.refreshControl = refreshControl
+    }
+    
+    @objc private func handleRefresh() {
+        Task {
+            await viewModel.refresh()
         }
     }
 
-    override func numberOfSections(in tableView: UITableView) -> Int {
-        1
+    private func setupTableView() {
+        tableView.register(RepositoryTableViewCell.self, forCellReuseIdentifier: "RepositoryCell")
     }
 
+    private func setupBindings() {
+        viewModel.$isLoading
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isLoading in
+                if !isLoading {
+                    self?.refreshControl?.endRefreshing()
+                }
+            }
+            .store(in: &cancellables)
+        
+        // Observe repositories changes to reload data
+        viewModel.$repositories
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                UIView.performWithoutAnimation {
+                    self?.tableView.reloadData()
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    // MARK: - UITableViewDataSource
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        repositories.count
+        viewModel.numberOfRepositories
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let repository = repositories[indexPath.row]
+        let repo = viewModel.repository(at: indexPath.row)
         let cell = tableView.dequeueReusableCell(withIdentifier: "RepositoryCell", for: indexPath) as! RepositoryTableViewCell
-
-        cell.name = repository.name
-        cell.descriptionText = repository.description
-        cell.starCountText = repository.stargazersCount.formatted()
-
+        
+        cell.name = repo.name
+        cell.descriptionText = repo.description
+        cell.starCountText = repo.stargazersCount.formatted()
+        
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        let repository = repositories[indexPath.row]
+        let repo = viewModel.repository(at: indexPath.row)
         let viewController = RepositoryViewController(
-            minimalRepository: repository,
-            gitHubAPI: gitHubAPI
+            minimalRepository: repo,
+            gitHubAPI: viewModel.gitHubAPI
         )
         show(viewController, sender: self)
-    }
-
-    private func loadRepositories() async {
-        do {
-            let api = GitHubAPI()
-            repositories = try await api.repositoriesForOrganisation("swiftlang")
-            tableView.reloadData()
-        } catch {
-            print("Error loading repositories: \(error)")
-        }
     }
 }

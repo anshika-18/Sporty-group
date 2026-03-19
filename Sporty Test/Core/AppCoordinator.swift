@@ -17,8 +17,7 @@ final class AppCoordinator {
     func start() {
         window.rootViewController = UINavigationController(
             rootViewController: RepositoriesViewController(
-                gitHubAPI: gitHubAPI,
-                mockLiveServer: mockLiveServer
+                viewModel: .init(gitHubAPI: gitHubAPI, mockLiveServer: mockLiveServer)
             )
         )
         window.makeKeyAndVisible()

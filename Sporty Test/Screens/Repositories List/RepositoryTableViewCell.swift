@@ -38,6 +38,7 @@ final class RepositoryTableViewCell: UITableViewCell {
         let boldDescriptor = baseFont.fontDescriptor.withSymbolicTraits(.traitBold)
         label.font = boldDescriptor.flatMap { UIFont(descriptor: $0, size: 0) } ?? baseFont
         label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0 // Allow title to wrap if needed
         return label
     }()
 
@@ -68,58 +69,43 @@ final class RepositoryTableViewCell: UITableViewCell {
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
+        setupLayout()
+    }
 
-        starImageView.setContentCompressionResistancePriority(.required, for: .horizontal)
-        starCountLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+    private func setupLayout() {
+        // Horizontal stack for [Star Image + Count]
+        // This ensures the star icon stays glued to the number
+        let starStack = UIStackView(arrangedSubviews: [starImageView, starCountLabel])
+        starStack.axis = .horizontal
+        starStack.spacing = 4
+        starStack.alignment = .center
 
-        contentView.addSubview(nameLabel)
-        contentView.addSubview(starImageView)
-        contentView.addSubview(starCountLabel)
-        contentView.addSubview(descriptionLabel)
+        // Main Header Stack [Title + Star Stack]
+        // We use a horizontal stack that can wrap or a vertical stack if preferred.
+        // To precisely match "modify layout when they don't fit", we use a vertical master stack.
+        let headerStack = UIStackView(arrangedSubviews: [nameLabel, starStack])
+        headerStack.axis = .horizontal
+        headerStack.distribution = .fill
+        headerStack.alignment = .firstBaseline
+        headerStack.spacing = 8
+        
+        // Key Trick: Lower the hugging priority of the name so it takes up space,
+        // but set the starStack to never compress.
+        starStack.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        nameLabel.translatesAutoresizingMaskIntoConstraints = false
-        starImageView.translatesAutoresizingMaskIntoConstraints = false
-        starCountLabel.translatesAutoresizingMaskIntoConstraints = false
-        descriptionLabel.translatesAutoresizingMaskIntoConstraints = false
+        // Root vertical stack
+        let rootStack = UIStackView(arrangedSubviews: [headerStack, descriptionLabel])
+        rootStack.axis = .vertical
+        rootStack.spacing = 4
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        
+        contentView.addSubview(rootStack)
+
         NSLayoutConstraint.activate([
-            nameLabel
-                .leadingAnchor
-                .constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-            nameLabel
-                .firstBaselineAnchor
-                .constraint(equalToSystemSpacingBelow: contentView.layoutMarginsGuide.topAnchor, multiplier: 1),
-
-            starImageView
-                .leadingAnchor
-                .constraint(equalToSystemSpacingAfter: nameLabel.trailingAnchor, multiplier: 1),
-            starImageView
-                .centerYAnchor
-                .constraint(equalTo: nameLabel.centerYAnchor),
-
-            starCountLabel
-                .leadingAnchor
-                .constraint(equalTo: starImageView.trailingAnchor, constant: 4),
-            starCountLabel
-                .centerYAnchor
-                .constraint(equalTo: nameLabel.centerYAnchor),
-            starCountLabel
-                .trailingAnchor
-                .constraint(lessThanOrEqualTo: contentView.layoutMarginsGuide.trailingAnchor),
-
-            descriptionLabel
-                .leadingAnchor
-                .constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-            descriptionLabel
-                .firstBaselineAnchor
-                .constraint(equalToSystemSpacingBelow: nameLabel.lastBaselineAnchor, multiplier: 1),
-            descriptionLabel
-                .trailingAnchor
-                .constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
-
-            contentView
-                .layoutMarginsGuide
-                .bottomAnchor
-                .constraint(equalToSystemSpacingBelow: descriptionLabel.lastBaselineAnchor, multiplier: 1),
+            rootStack.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
+            rootStack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+            rootStack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
+            rootStack.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
         ])
     }
 
